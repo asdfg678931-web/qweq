@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>물고기 모으는 날 - 반중력 낚시 RPG</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app-container">
+        <!-- 배경 글래스 이펙트 및 우주 수중 무드 레이어 -->
+        <div class="bg-glow bg-glow-1"></div>
+        <div class="bg-glow bg-glow-2"></div>
+
+        <!-- 메인 게임 영역 (Canvas 및 인게임 UI) -->
+        <main id="game-viewport">
+            <!-- 상태 대시보드 -->
+            <header id="hud-bar">
+                <div class="hud-item player-info">
+                    <div class="avatar-container">
+                        <img id="player-avatar" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%231E293B' stroke='%2306B6D4' stroke-width='3'/><path d='M35,40 Q50,20 65,40' fill='none' stroke='%23F43F5E' stroke-width='4'/><circle cx='40' cy='45' r='5' fill='%23FFF'/><circle cx='60' cy='45' r='5' fill='%23FFF'/><path d='M45,60 Q50,65 55,60' fill='none' stroke='%23FFF' stroke-width='3'/></svg>" alt="하은">
+                        <div class="level-badge">Lv.<span id="player-level">1</span></div>
+                    </div>
+                    <div class="exp-box">
+                        <div class="player-name">하은 (Haeun)</div>
+                        <div class="exp-bar-bg">
+                            <div id="exp-bar-fill" style="width: 0%;"></div>
+                        </div>
+                        <div class="exp-text"><span id="player-exp">0</span> / <span id="player-next-exp">100</span></div>
+                    </div>
+                </div>
+
+                <!-- 재화 및 아이템 표시 -->
+                <div class="resources-container">
+                    <div class="resource-chip tooltip" data-tooltip="어묵: 일반 물고기를 잡아 획득. 낚싯대 강화용">
+                        <i class="fa-solid fa-fish fish-cake-icon"></i>
+                        <span id="res-fish-cake" class="resource-val">0</span>
+                    </div>
+                    <div class="resource-chip tooltip" data-tooltip="조개: 희귀 해파리를 잡아 획득. 코스튬/스킨 구매용">
+                        <i class="fa-solid fa-ghost clam-icon"></i>
+                        <span id="res-clam" class="resource-val">0</span>
+                    </div>
+                    <div class="resource-chip tooltip" data-tooltip="전설의 미끼: 심해 거신 고래 처치 시 획득. 보스 소환용">
+                        <i class="fa-solid fa-circle-radiation bait-icon"></i>
+                        <span id="res-legendary-bait" class="resource-val">0</span> / 5
+                    </div>
+                    <div class="resource-chip tooltip" data-tooltip="진주암: 전설 보스 처치 시 획득. x2.5 영구 경험치 부스트!">
+                        <i class="fa-solid fa-gem pearl-icon"></i>
+                        <span id="res-pearl-stone" class="resource-val">0</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- 메인 게임 렌더링용 HTML5 Canvas -->
+            <div id="canvas-container">
+                <canvas id="game-canvas"></canvas>
+                
+                <!-- 물고기 전투 오버레이 (낚시 전투 시작 시 노출) -->
+                <div id="battle-overlay" class="hidden">
+                    <div class="battle-header">
+                        <div class="fish-name-tag">
+                            <span id="battle-fish-grade" class="grade-badge">Normal</span>
+                            <h3 id="battle-fish-name">네온 고등어</h3>
+                        </div>
+                        <div class="battle-timer">
+                            <i class="fa-solid fa-clock"></i>
+                            <span id="battle-time-left">10.0</span>s
+                        </div>
+                    </div>
+                    
+                    <div class="hp-bar-container">
+                        <div class="hp-bar-bg">
+                            <div id="hp-bar-fill" style="width: 100%;"></div>
+                        </div>
+                        <div class="hp-text"><span id="battle-fish-hp">10</span> / <span id="battle-fish-max-hp">10</span></div>
+                    </div>
+
+                    <div class="battle-instructions">
+                        <span class="click-pulse-text">화면을 탭(클릭)해서 데미지를 주어 낚으세요!</span>
+                    </div>
+                </div>
+
+                <!-- 낚시 게이지 미니게임 오버레이 (찌 던진 후 대기 상태) -->
+                <div id="casting-overlay" class="hidden">
+                    <div class="casting-gauge-box">
+                        <div class="casting-gauge-bg">
+                            <div id="casting-gauge-fill" style="height: 0%;"></div>
+                            <div class="casting-success-zone"></div>
+                        </div>
+                        <div class="casting-btn-container">
+                            <button id="btn-cast-reel" class="btn-primary-neon">
+                                <span class="btn-glow-layer"></span>
+                                <i class="fa-solid fa-anchor"></i> Reeling!
+                            </button>
+                        </div>
+                    </div>
+                    <div class="casting-msg">적절한 녹색 게이지 타이밍에 버튼을 탭하세요!</div>
+                </div>
+
+                <!-- 입질 경고 느낌표 애니메이션 -->
+                <div id="bite-alert" class="hidden">
+                    <span class="bite-exclamation">!</span>
+                </div>
+
+                <!-- 멘토 레온의 다이얼로그 가이드 -->
+                <div id="leon-dialogue" class="dialogue-box">
+                    <div class="leon-avatar">
+                        <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%230F172A' stroke='%233B82F6' stroke-width='3'/><path d='M30,35 Q50,45 70,35' fill='none' stroke='%2364748B' stroke-width='4'/><path d='M30,60 Q50,75 70,60' fill='none' stroke='%2394A3B8' stroke-width='4'/><circle cx='35' cy='50' r='4' fill='%2360A5FA'/><circle cx='65' cy='50' r='4' fill='%2360A5FA'/><path d='M40,55 L60,55' stroke='%23E2E8F0' stroke-width='3'/></svg>" alt="레온">
+                    </div>
+                    <div class="dialogue-content">
+                        <div class="dialogue-speaker">멘토 레온 (Leon)</div>
+                        <p id="dialogue-text">하은아, 전 지구의 물방울들이 떠다니는 기이한 세상에 온 걸 환영한다. 낚싯찌를 물방울 속으로 던져서 바다 괴물들을 낚고 방주를 강화해보자꾸나!</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 제어 패널 (강화, 상점, 도감, 낚시터 설정 등) -->
+        <aside id="control-panel">
+            <!-- 탭 네비게이션 -->
+            <nav class="tabs-nav">
+                <button class="tab-btn active" data-tab="tab-fishing">
+                    <i class="fa-solid fa-compass"></i>
+                    <span>탐사선</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-upgrade">
+                    <i class="fa-solid fa-wrench"></i>
+                    <span>강화</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-shop">
+                    <i class="fa-solid fa-shirt"></i>
+                    <span>스킨</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-encyclopedia">
+                    <i class="fa-solid fa-book-open"></i>
+                    <span>도감</span>
+                </button>
+            </nav>
+
+            <!-- 탭 콘텐츠 영역 -->
+            <div class="tabs-content">
+                <!-- 1. 탐사선 및 낚시터 선택 탭 -->
+                <div id="tab-fishing" class="tab-pane active">
+                    <div class="section-title">
+                        <h2>해상 탐사 본부</h2>
+                        <p>중력 이상이 발생한 생태 구역을 선택하고 낚시를 진행합니다.</p>
+                    </div>
+
+                    <div class="location-list">
+                        <!-- 표면 수로 -->
+                        <div class="location-card active" data-location="surface">
+                            <div class="loc-header">
+                                <span class="loc-grade normal">Normal</span>
+                                <h3 class="loc-name">표면 수로 (Surface Channel)</h3>
+                            </div>
+                            <p class="loc-desc">기초 방주 연합 인근의 얕은 중력 수로. 비교적 약한 바다 생물이 모여 있습니다.</p>
+                            <div class="loc-fish">출몰 괴물: <strong>네온 고등어</strong></div>
+                            <div class="loc-reward"><i class="fa-solid fa-fish"></i> 어묵 (소) 획득</div>
+                        </div>
+
+                        <!-- 중력 균열 -->
+                        <div class="location-card locked" id="loc-gravity" data-location="gravity">
+                            <div class="loc-lock-overlay">
+                                <i class="fa-solid fa-lock"></i>
+                                <span>하은 Lv.5 해금</span>
+                            </div>
+                            <div class="loc-header">
+                                <span class="loc-grade rare">Rare</span>
+                                <h3 class="loc-name">중력 균열 (Gravity Fissure)</h3>
+                            </div>
+                            <p class="loc-desc">두 거대 물방울이 충돌하며 발생한 중력 이상 지대. 네온 생물들이 서식합니다.</p>
+                            <div class="loc-fish">출몰 괴물: <strong>안티그래비티 해파리</strong></div>
+                            <div class="loc-reward"><i class="fa-solid fa-ghost"></i> 조개, 어묵 (대) 획득</div>
+                        </div>
+
+                        <!-- 심해 핵 -->
+                        <div class="location-card locked" id="loc-deepsea" data-location="deepsea">
+                            <div class="loc-lock-overlay">
+                                <i class="fa-solid fa-lock"></i>
+                                <span>하은 Lv.12 해금</span>
+                            </div>
+                            <div class="loc-header">
+                                <span class="loc-grade boss">Boss</span>
+                                <h3 class="loc-name">심해 핵 (Deepsea Core)</h3>
+                            </div>
+                            <p class="loc-desc">초고압 중력 핵이 잠겨 있어 거대 괴수들이 도사리는 위험 구역입니다.</p>
+                            <div class="loc-fish">출몰 괴물: <strong>심해의 거신 고래</strong></div>
+                            <div class="loc-reward"><i class="fa-solid fa-circle-radiation"></i> 전설의 미끼, 어묵 (대) 획득</div>
+                        </div>
+                    </div>
+
+                    <!-- 전설 보스 레이드 소환 판넬 -->
+                    <div class="boss-summon-box">
+                        <div class="boss-info">
+                            <span class="loc-grade legendary">Legendary</span>
+                            <h3>시공의 틈: 보이드 크라켄</h3>
+                            <p>전설의 미끼 5개를 소모하여 우주 아포칼립스의 주범인 전설의 괴수 '보이드 크라켄'을 소환합니다.</p>
+                        </div>
+                        <button id="btn-summon-boss" class="btn-summon locked" disabled>
+                            <span class="btn-glow-layer"></span>
+                            <i class="fa-solid fa-circle-radiation"></i>
+                            <span>보스 레이드 개시 (0/5)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. 장비 강화 탭 -->
+                <div id="tab-upgrade" class="tab-pane">
+                    <div class="section-title">
+                        <h2>안티그래비티 기술실</h2>
+                        <p>수집한 '어묵' 재화를 사용해 레온이 고안한 무중력 릴 장비를 업그레이드합니다.</p>
+                    </div>
+
+                    <div class="upgrade-list">
+                        <!-- 낚싯대 강화 -->
+                        <div class="upgrade-card" id="up-rod">
+                            <div class="up-details">
+                                <div class="up-title">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                    <h3>낚싯대 강화 (Reel Power)</h3>
+                                </div>
+                                <div class="up-stats">현재: <span id="rod-level">Lv.1</span> (데미지 배율 증가)</div>
+                                <p class="up-formula-info">데미지 계산식에 복리 지수로 반영됩니다.</p>
+                            </div>
+                            <button class="btn-upgrade" id="btn-upgrade-rod">
+                                <span class="up-cost"><i class="fa-solid fa-fish"></i> <span id="rod-upgrade-cost">10</span></span>
+                                <span class="up-action">강화</span>
+                            </button>
+                        </div>
+
+                        <!-- 릴 속도 강화 -->
+                        <div class="upgrade-card" id="up-reel">
+                            <div class="up-details">
+                                <div class="up-title">
+                                    <i class="fa-solid fa-gauge-high"></i>
+                                    <h3>낚시 대기 단축 (Reel Speed)</h3>
+                                </div>
+                                <div class="up-stats">현재: <span id="reel-level">Lv.1</span> (대기시간 <span id="reel-wait-sec">5.0</span>초)</div>
+                                <p class="up-formula-info">물고기 입질까지 대기하는 시간을 감소시킵니다. (최대 Lv.10)</p>
+                            </div>
+                            <button class="btn-upgrade" id="btn-upgrade-reel">
+                                <span class="up-cost"><i class="fa-solid fa-fish"></i> <span id="reel-upgrade-cost">20</span></span>
+                                <span class="up-action">강화</span>
+                            </button>
+                        </div>
+
+                        <!-- 낚시 게이지 정밀도 강화 -->
+                        <div class="upgrade-card" id="up-bobber">
+                            <div class="up-details">
+                                <div class="up-title">
+                                    <i class="fa-solid fa-bullseye"></i>
+                                    <h3>행운의 찌 (Bobber Precision)</h3>
+                                </div>
+                                <div class="up-stats">현재: <span id="bobber-level">Lv.1</span> (전투 제한 시간 +<span id="bobber-time-add">0</span>초)</div>
+                                <p class="up-formula-info">전투 단계의 기본 타이머(10초)를 추가로 늘려 낚시를 안전하게 성공시킵니다.</p>
+                            </div>
+                            <button class="btn-upgrade" id="btn-upgrade-bobber">
+                                <span class="up-cost"><i class="fa-solid fa-fish"></i> <span id="bobber-upgrade-cost">15</span></span>
+                                <span class="up-action">강화</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 데미지 계산 상세 공식 시각화 -->
+                    <div class="damage-formula-panel">
+                        <h4>최종 공격력(데미지) 산출 공식</h4>
+                        <div class="formula-display">
+                            최종 공격력 = <span class="f-lvl">하은레벨(<span id="formula-lvl">1</span>)</span> × (1 + <span class="f-pearl">진주암(<span id="formula-pearl">0</span>)</span> × 0.05) <sup><span class="f-rod">낚싯대강화(<span id="formula-rod">1</span>)</span></sup>
+                        </div>
+                        <div class="formula-result">
+                            현재 1탭당 데미지: <strong id="formula-total-dmg">1</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. 스킨 및 커스텀 탭 -->
+                <div id="tab-shop" class="tab-pane">
+                    <div class="section-title">
+                        <h2>하은 코스튬 & 커스터마이징</h2>
+                        <p>수집한 '조개' 재화를 사용하여 하은의 의상, 탑승한 방주, 혹은 탐사 배경 스킨을 변경합니다.</p>
+                    </div>
+
+                    <!-- 의상/방주 탭 선택기 -->
+                    <div class="shop-sub-nav">
+                        <button class="sub-tab-btn active" data-sub="costume">의상 코스튬</button>
+                        <button class="sub-tab-btn" data-sub="raft">방주(Raft) 외형</button>
+                    </div>
+
+                    <!-- 의상 스킨 리스트 -->
+                    <div class="skin-grid" id="skin-costume-list">
+                        <!-- 기본 의상 -->
+                        <div class="skin-card owned equipped" data-skin-id="costume-default" data-type="costume">
+                            <div class="skin-icon default-costume-icon"></div>
+                            <div class="skin-info">
+                                <h3>기본 조사 단원복</h3>
+                                <p>연합 소속 기본 수색복입니다.</p>
+                            </div>
+                            <button class="btn-skin-action">장착 완료</button>
+                        </div>
+
+                        <!-- 해상 보안 요원 -->
+                        <div class="skin-card" data-skin-id="costume-guard" data-type="costume" data-cost="50">
+                            <div class="skin-icon guard-costume-icon"></div>
+                            <div class="skin-info">
+                                <h3>해상 안전 수호자</h3>
+                                <p>더 깊은 수로의 수압을 견디는 경량 슈트.</p>
+                                <span class="skin-cost"><i class="fa-solid fa-ghost"></i> 50</span>
+                            </div>
+                            <button class="btn-skin-action">구매하기</button>
+                        </div>
+
+                        <!-- 안티그래비티 제복 -->
+                        <div class="skin-card" data-skin-id="costume-gravity" data-type="costume" data-cost="120">
+                            <div class="skin-icon gravity-costume-icon"></div>
+                            <div class="skin-info">
+                                <h3>안티그래비티 기어</h3>
+                                <p>네온 발광 장치가 장착된 기어.</p>
+                                <span class="skin-cost"><i class="fa-solid fa-ghost"></i> 120</span>
+                            </div>
+                            <button class="btn-skin-action">구매하기</button>
+                        </div>
+                    </div>
+
+                    <!-- 방주 스킨 리스트 -->
+                    <div class="skin-grid hidden" id="skin-raft-list">
+                        <!-- 기본 뗏목 -->
+                        <div class="skin-card owned equipped" data-skin-id="raft-default" data-type="raft">
+                            <div class="skin-icon default-raft-icon"></div>
+                            <div class="skin-info">
+                                <h3>낡은 방주 Raft</h3>
+                                <p>레온이 잔해를 모아 만든 뗏목.</p>
+                            </div>
+                            <button class="btn-skin-action">장착 완료</button>
+                        </div>
+
+                        <!-- 기갑 호버보드 -->
+                        <div class="skin-card" data-skin-id="raft-hover" data-type="raft" data-cost="70">
+                            <div class="skin-icon hover-raft-icon"></div>
+                            <div class="skin-info">
+                                <h3>반중력 탐사 호버보드</h3>
+                                <p>수면을 미세하게 부유하는 기계식 방주.</p>
+                                <span class="skin-cost"><i class="fa-solid fa-ghost"></i> 70</span>
+                            </div>
+                            <button class="btn-skin-action">구매하기</button>
+                        </div>
+
+                        <!-- 잠수 방어 주권선 -->
+                        <div class="skin-card" data-skin-id="raft-ship" data-type="raft" data-cost="150">
+                            <div class="skin-icon ship-raft-icon"></div>
+                            <div class="skin-info">
+                                <h3>연합 강습 보트</h3>
+                                <p>정예 단원 전용 고속 장갑 방주.</p>
+                                <span class="skin-cost"><i class="fa-solid fa-ghost"></i> 150</span>
+                            </div>
+                            <button class="btn-skin-action">구매하기</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. 바다 괴물 도감 탭 -->
+                <div id="tab-encyclopedia" class="tab-pane">
+                    <div class="section-title">
+                        <h2>바다 괴수 관측 도감</h2>
+                        <p>중력 이상 생태계에서 낚아올린 돌연변이 및 고대 괴수 기록입니다.</p>
+                    </div>
+
+                    <div class="encyclopedia-grid">
+                        <!-- 네온 고등어 -->
+                        <div class="encyclopedia-card locked" id="enc-neon-mackerel">
+                            <div class="enc-image-box">
+                                <i class="fa-solid fa-fish enc-locked-icon"></i>
+                                <span class="enc-count">잡은 횟수: <span id="enc-count-mackerel">0</span></span>
+                            </div>
+                            <div class="enc-info">
+                                <span class="grade-badge normal">Normal</span>
+                                <h3>네온 고등어</h3>
+                                <p class="enc-desc">표면의 옅은 수로에 서식하며, 체내의 외계 바이러스로 인해 푸른 광채를 발합니다.</p>
+                            </div>
+                        </div>
+
+                        <!-- 안티그래비티 해파리 -->
+                        <div class="encyclopedia-card locked" id="enc-gravity-jellyfish">
+                            <div class="enc-image-box">
+                                <i class="fa-solid fa-ghost enc-locked-icon"></i>
+                                <span class="enc-count">잡은 횟수: <span id="enc-count-jellyfish">0</span></span>
+                            </div>
+                            <div class="enc-info">
+                                <span class="grade-badge rare">Rare</span>
+                                <h3>안티그래비티 해파리</h3>
+                                <p class="enc-desc">중력 균열에 고밀도로 상주하며 물방울 내부를 둥둥 떠다니는 신기한 자광 생물입니다.</p>
+                            </div>
+                        </div>
+
+                        <!-- 심해의 거신 고래 -->
+                        <div class="encyclopedia-card locked" id="enc-colossus-whale">
+                            <div class="enc-image-box">
+                                <i class="fa-solid fa-circle-nodes enc-locked-icon"></i>
+                                <span class="enc-count">잡은 횟수: <span id="enc-count-whale">0</span></span>
+                            </div>
+                            <div class="enc-info">
+                                <span class="grade-badge boss">Boss</span>
+                                <h3>심해의 거신 고래</h3>
+                                <p class="enc-desc">심해 핵의 극단적인 중력 압력을 극복하고 거대화된 고대 포식 고래입니다.</p>
+                            </div>
+                        </div>
+
+                        <!-- 보이드 크라켄 -->
+                        <div class="encyclopedia-card locked" id="enc-void-kraken">
+                            <div class="enc-image-box">
+                                <i class="fa-solid fa-circle-radiation enc-locked-icon"></i>
+                                <span class="enc-count">잡은 횟수: <span id="enc-count-kraken">0</span></span>
+                            </div>
+                            <div class="enc-info">
+                                <span class="grade-badge legendary">Legendary</span>
+                                <h3>보이드 크라켄</h3>
+                                <p class="enc-desc">시공의 틈새를 열어 지구에 중력 변동을 초래한 주범. 진주암의 결정체입니다.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- UI 오디오 효과용 (필요한 경우 브라우저 Web Audio API로 처리 또는 모킹) -->
+    <script src="game.js"></script>
+</body>
+</html>
